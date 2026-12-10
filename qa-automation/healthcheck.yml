@@ -96,4 +96,9 @@
           | python3 -c "import sys,json; r=json.load(sys.stdin); print(r[\"count\"])"'
       register: _eda_count
       changed_when: false
-      failed_when: (_eda_count.stdout | int) < 1
+      failed_when: (_eda_count.stdout | trim | int) < 1
+      # Runs hours after provisioning, so this is cheap insurance rather than
+      # a known flake: 12 x 5 s tolerates a slow activation start.
+      until: (_eda_count.stdout | trim | int) > 0
+      retries: 12
+      delay: 5
