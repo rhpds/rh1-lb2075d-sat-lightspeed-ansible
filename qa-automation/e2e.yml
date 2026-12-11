@@ -147,10 +147,6 @@
           --inputs "command=echo webhook-test"
       timeout: 120
 
-    - name: Wait for webhook event to propagate
-      ansible.builtin.pause:
-        seconds: 15
-
     - name: Verify webhook fired — check on aap1
       ansible.builtin.command:
         cmd: >-
@@ -191,6 +187,12 @@
       register: _es_events
       changed_when: false
       failed_when: (_es_events.stdout | trim | int) < 1
+      # Poll instead of sleeping: the Satellite -> EDA webhook event needs a
+      # few seconds to land. 30 x 5 s caps the wait at 150 s, and the first
+      # attempt still succeeds on the happy path.
+      until: (_es_events.stdout | trim | int) > 0
+      retries: 30
+      delay: 5
 
 # ── Module 04: Close the Loop ───────────────────────────────────────
 # Student action: create Satellite API credential, Controller Project/Job Template,
@@ -229,10 +231,6 @@
       timeout: 300
       register: _wire_rb
       changed_when: "'changed' in _wire_rb.stdout"
-
-    - name: Wait for EDA Activation to stabilize
-      ansible.builtin.pause:
-        seconds: 15
 
 - name: "Module 04 - Validate: Controller and EDA ready"
   hosts: satellite
@@ -278,6 +276,14 @@
       register: _eda_running
       changed_when: false
       failed_when: (_eda_running.stdout | trim | int) < 1
+      # Create -> status=running takes 14.98-28.25 s fleet-wide: the Default
+      # Decision Environment is ...-de-supported-rhel9:latest with
+      # pull_policy: always, so every activation start does a registry
+      # round-trip. A fixed 15 s pause loses that race. 30 x 5 s = 150 s cap
+      # (~5x worst observed); first attempt succeeds on the happy path.
+      until: (_eda_running.stdout | trim | int) > 0
+      retries: 30
+      delay: 5
 
 # ── Module 05: Verify the Closed Loop ───────────────────────────────
 # Student action: check vulnerable packages, trigger rex job, watch remediation
